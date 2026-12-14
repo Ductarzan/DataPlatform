@@ -107,29 +107,166 @@
     </section>
 
     <section id="postgradView" class="hidden">
-      <section class="kpi-grid">
-        <article class="kpi"><h3>Tổng leads</h3><p id="pgTotal">0</p></article>
-        <article class="kpi"><h3>Có SĐT</h3><p id="pgPhone">0</p></article>
-        <article class="kpi"><h3>Có email</h3><p id="pgEmail">0</p></article>
-        <article class="kpi"><h3>Hôm nay</h3><p id="pgToday">0</p></article>
+      <section class="pg-controls">
+        <div class="pg-control-group">
+          <label for="pgHorizonSelect">Khung dự báo:</label>
+          <select id="pgHorizonSelect">
+            <option value="7">7 ngày tới</option>
+            <option value="14" selected>14 ngày tới</option>
+            <option value="30">30 ngày tới</option>
+          </select>
+        </div>
+        <div class="pg-control-group">
+          <label for="pgTargetInput">Chỉ tiêu tháng (leads):</label>
+          <input id="pgTargetInput" type="number" min="10" step="10" placeholder="Tự động" />
+          <button id="pgApplyTargetBtn" type="button">Áp dụng</button>
+        </div>
+        <div class="pg-control-hint" id="pgTargetHint">Đang dùng chỉ tiêu gợi ý tự động</div>
+      </section>
+
+      <section class="kpi-grid pg-kpi-grid">
+        <article class="kpi">
+          <h3>Tổng Leads SĐH</h3>
+          <p id="pgTotal">0</p>
+          <span class="kpi-sub" id="pgContactSub">Có SĐT: 0 | Email: 0</span>
+        </article>
+        <article class="kpi">
+          <h3>Hôm nay / 7 ngày</h3>
+          <p id="pgToday">0</p>
+          <span class="kpi-sub" id="pgWowSub">7 ngày: 0 (0% WoW)</span>
+        </article>
+        <article class="kpi kpi-forecast">
+          <h3 id="pgForecastLabel">Dự báo 14 ngày tới</h3>
+          <p id="pgForecastHorizon">0</p>
+          <span class="kpi-sub" id="pgForecastRange">Khoảng tin cậy: 0 - 0</span>
+        </article>
+        <article class="kpi kpi-forecast">
+          <h3>Dự báo cuối tháng</h3>
+          <p id="pgEomProjected">0</p>
+          <span class="kpi-sub" id="pgEomSub">Đã có 0 + Dự kiến 0</span>
+        </article>
+        <article class="kpi" id="pgPacingCard">
+          <h3>Tiến độ chỉ tiêu tháng</h3>
+          <p id="pgPacingPct">0%</p>
+          <span class="kpi-sub" id="pgPacingSub">Cần 0 leads/ngày</span>
+        </article>
+        <article class="kpi kpi-hot">
+          <h3>Ứng viên Hot (Sẵn sàng)</h3>
+          <p id="pgHotCount">0</p>
+          <span class="kpi-sub" id="pgHotSub">0% tổng leads</span>
+        </article>
+      </section>
+
+      <section class="pg-decision-grid">
+        <article class="card">
+          <h2>Cảnh báo sớm & Tín hiệu bất thường</h2>
+          <div id="pgAlertsList" class="alert-list"></div>
+        </article>
+        <article class="card">
+          <h2>Khuyến nghị hành động ưu tiên</h2>
+          <div id="pgRecommendationsList" class="rec-list"></div>
+        </article>
       </section>
 
       <section class="chart-grid">
         <article class="card">
-          <h2>Leads theo ngày</h2>
+          <div class="card-head-row">
+            <h2>Thực tế & Dự báo Leads theo ngày</h2>
+            <span class="badge badge-info" id="pgTrendBadge">Xu hướng: Ổn định</span>
+          </div>
           <canvas id="postgradDailyChart"></canvas>
         </article>
         <article class="card">
-          <h2>Leads mới trong ngày</h2>
-          <h3>Theo ngành quan tâm</h3>
-          <div id="pgTodayMajorTable"></div>
+          <div class="card-head-row">
+            <h2>Mùa vụ theo Thứ trong tuần</h2>
+            <span class="badge badge-neutral" id="pgDowBestBadge">Cao điểm: -</span>
+          </div>
+          <canvas id="postgradDowChart"></canvas>
+        </article>
+      </section>
+
+      <section class="pg-decision-grid">
+        <article class="card simulator-card">
+          <h2>Mô phỏng kịch bản cuối tháng (What-if Simulator)</h2>
+          <p class="card-desc">Điều chỉnh giả định để ước tính tác động tới lượng lead cuối tháng và số hồ sơ nhập học dự kiến.</p>
+          <div class="sim-controls">
+            <div class="sim-field">
+              <div class="sim-label-row">
+                <label for="simTrafficSlider">Tăng/giảm lưu lượng Lead dự kiến</label>
+                <strong id="simTrafficVal">+0%</strong>
+              </div>
+              <input id="simTrafficSlider" type="range" min="-30" max="100" step="5" value="0" />
+            </div>
+            <div class="sim-field">
+              <div class="sim-label-row">
+                <label for="simHotConvSlider">Tỷ lệ chuyển đổi Hot → Hồ sơ</label>
+                <strong id="simHotConvVal">25%</strong>
+              </div>
+              <input id="simHotConvSlider" type="range" min="5" max="60" step="1" value="25" />
+            </div>
+            <div class="sim-field">
+              <div class="sim-label-row">
+                <label for="simWarmConvSlider">Tỷ lệ chuyển đổi Warm → Hồ sơ</label>
+                <strong id="simWarmConvVal">10%</strong>
+              </div>
+              <input id="simWarmConvSlider" type="range" min="2" max="35" step="1" value="10" />
+            </div>
+          </div>
+          <div class="sim-results">
+            <div class="sim-stat">
+              <span>Lead cuối tháng (Kịch bản)</span>
+              <strong id="simProjectedLeads">0</strong>
+              <small id="simDeltaLeads">+0 vs cơ sở</small>
+            </div>
+            <div class="sim-stat">
+              <span>Đạt chỉ tiêu tháng</span>
+              <strong id="simAttainment">0%</strong>
+              <small id="simTargetGap">Mục tiêu: 0</small>
+            </div>
+            <div class="sim-stat sim-stat-accent">
+              <span>Hồ sơ dự kiến (Tháng này)</span>
+              <strong id="simProjectedApps">0</strong>
+              <small id="simAppsBreakdown">Từ nhóm Hot & Warm</small>
+            </div>
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>Phân tầng chất lượng Lead (Lead Scoring)</h2>
+          <p class="card-desc">Chấm điểm 0–100 dựa trên SĐT/Email, Chứng chỉ ngoại ngữ (IELTS/B2/C1), Kinh nghiệm và độ rõ ngành học.</p>
+          <div id="pgScoringBar" class="scoring-bar"></div>
+          <div id="pgScoringTable"></div>
+        </article>
+      </section>
+
+      <section class="performance-section">
+        <article class="card">
+          <h2>Dự báo nhu cầu & Đà tăng trưởng theo Ngành Thạc sĩ / Tiến sĩ</h2>
+          <div class="table-scroll" id="pgMajorForecastTable"></div>
+        </article>
+      </section>
+
+      <section class="performance-section">
+        <article class="card">
+          <div class="card-head-row">
+            <h2>Danh sách ưu tiên gọi ngay (Top Hot & Warm Leads)</h2>
+            <div class="queue-filters">
+              <button type="button" class="queue-filter-btn active" data-tier="ALL">Tất cả</button>
+              <button type="button" class="queue-filter-btn" data-tier="Hot">Chỉ Hot</button>
+              <button type="button" class="queue-filter-btn" data-tier="Warm">Chỉ Warm</button>
+            </div>
+          </div>
+          <div class="table-scroll" id="pgPriorityQueueTable"></div>
         </article>
       </section>
 
       <section class="table-grid postgrad-grid">
-        <article class="card"><h2>Top ngành quan tâm</h2><div id="pgMasterMajorTable"></div></article>
+        <article class="card"><h2>Leads mới hôm nay theo ngành</h2><div id="pgTodayMajorTable"></div></article>
+        <article class="card"><h2>Nguồn Lead Sau đại học</h2><div id="pgSourceTable"></div></article>
+        <article class="card"><h2>Chuyển đổi Ngành ĐH → Thạc sĩ</h2><div id="pgFitMatrixTable"></div></article>
+        <article class="card"><h2>Phân bổ Kinh nghiệm làm việc</h2><div id="pgExperienceTable"></div></article>
+        <article class="card"><h2>Chứng chỉ ngoại ngữ</h2><div id="pgCertificateTable"></div></article>
         <article class="card"><h2>Ngành tốt nghiệp ĐH</h2><div id="pgBachelorMajorTable"></div></article>
-        <article class="card"><h2>Chứng chỉ</h2><div id="pgCertificateTable"></div></article>
       </section>
     </section>
 

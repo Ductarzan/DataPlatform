@@ -3,6 +3,7 @@ import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
 import { google } from "googleapis";
+import { buildPostgradDecisionData, generateDemoPostgradRows } from "./lib/postgradAnalytics.js";
 
 dotenv.config();
 
@@ -742,105 +743,27 @@ function pickField(row, keys, fallback = "") {
   return fallback;
 }
 
-function aggregatePostgrad(rows, sourceBreakdown, days = 30) {
-  const now = new Date();
-  const todayKey = getZonedDateKey(now);
-  const byDate = new Map();
-  const byMasterMajor = new Map();
-  const byBachelorMajor = new Map();
-  const byCertificate = new Map();
-  const todayByMasterMajor = new Map();
-  const firstSeenByMasterMajor = new Map();
-  const recentLeads = [];
-
-  let withPhone = 0;
-  let withEmail = 0;
-  let todayLeads = 0;
-  let latestDate = null;
-
-  for (const row of rows) {
-    const createdRaw = pickField(row, ["time", "created_time"]);
-    const created = parseDateDMY(createdRaw);
-    const email = pickField(row, ["email"]);
-    const phone = pickField(row, ["sdt", "so dien thoai"]);
-    const bachelor = normalizePostgradBachelorMajor(pickField(row, ["nganh tot nghiep dh"], "Khac"));
-    const cert = normalizePostgradCertificate(pickField(row, ["chung chi"], "Khac"));
-    const master = normalizePostgradMajor(pickField(row, ["nganh hoc thac si quan tam"], "Khac"));
-
-    if (String(email).trim() !== "") withEmail += 1;
-    if (String(phone).replace(/\D/g, "") !== "") withPhone += 1;
-
-    byMasterMajor.set(master, (byMasterMajor.get(master) || 0) + 1);
-    byBachelorMajor.set(bachelor, (byBachelorMajor.get(bachelor) || 0) + 1);
-    byCertificate.set(cert, (byCertificate.get(cert) || 0) + 1);
-
-    if (created) {
-      const key = getZonedDateKey(created);
-      if (!key) continue;
-      byDate.set(key, (byDate.get(key) || 0) + 1);
-      if (key === todayKey) {
-        todayLeads += 1;
-        todayByMasterMajor.set(master, (todayByMasterMajor.get(master) || 0) + 1);
-      }
-      const firstSeen = firstSeenByMasterMajor.get(master);
-      if (!firstSeen || key < firstSeen) firstSeenByMasterMajor.set(master, key);
-      if (!latestDate || created > latestDate) latestDate = created;
-    }
-
-    recentLeads.push({
-      time: createdRaw || "",
-      hoVaTen: pickField(row, ["ho va ten", "ten"]),
-      email: email || "",
-      sdt: phone || "",
-      nganhTotNghiepDh: bachelor || "",
-      chungChi: cert || "",
-      kinhNghiem: pickField(row, ["kinh nghiem"], ""),
-      nganhQuanTam: master || "",
-    });
-  }
-
-  const dailySeries = [];
-  for (let i = days - 1; i >= 0; i -= 1) {
-    const key = addDaysToKey(todayKey, -i);
-    dailySeries.push({ date: key, leads: byDate.get(key) || 0 });
-  }
-
-  const sortTop = (m, limit = 20) =>
-    Array.from(m.entries())
-      .map(([name, leads]) => ({ name, leads }))
-      .sort((a, b) => b.leads - a.leads)
-      .slice(0, limit);
-
-  const newMajorsToday = Array.from(todayByMasterMajor.entries())
-    .filter(([major]) => {
-      const firstSeen = firstSeenByMasterMajor.get(major);
-      return firstSeen && firstSeen === todayKey;
-    })
-    .map(([name, leads]) => ({ name, leads }))
-    .sort((a, b) => b.leads - a.leads);
-
-  return {
-    summary: {
-      totalLeads: rows.length,
-      withPhone,
-      withEmail,
-      todayLeads,
-      latestUpdate: latestDate ? latestDate.toISOString() : null,
+function aggregatePostgrad(rows, sourceBreakdown, days = 30, options = {}) {
+  return buildPostgradDecisionData({
+    rows,
+    sourceBreakdown,
+    days,
+    forecastDays: options.forecastDays || 14,
+    monthlyTargetOverride: options.monthlyTarget || null,
+    helpers: {
+      getZonedDateKey,
+      addDaysToKey,
+      dateFromKeyUtc,
+      parseDateDMY,
+      pickField,
+      foldText,
+      normEmail,
+      normPhone,
+      normalizePostgradBachelorMajor,
+      normalizePostgradCertificate,
+      normalizePostgradMajor,
     },
-    series: { daily: dailySeries },
-    breakdown: {
-      bySource: sourceBreakdown,
-      byMasterMajor: sortTop(byMasterMajor, 15),
-      byBachelorMajor: sortTop(byBachelorMajor, 12),
-      byCertificate: sortTop(byCertificate, 12),
-      todayFocus: {
-        byMasterMajor: sortTop(todayByMasterMajor, 12),
-        newMajorsToday,
-      },
-    },
-    recentLeads: recentLeads.slice(0, 50),
-    generatedAt: new Date().toISOString(),
-  };
+  });
 }
 
 function aggregate(rows, days = 30) {
@@ -1009,11 +932,30 @@ app.get("/api/dashboard", async (req, res) => {
       });
     }
 
+    const days = Math.max(7, Math.min(120, Number(req.query.days || 30)));
+    const forecastDays = Math.max(7, Math.min(30, Number(req.query.forecastDays || 14)));
+    const monthlyTarget = Number(req.query.monthlyTarget || 0) || null;
+    const isDemo = req.query.demo === "1" || req.query.demo === "true";
+
+    if (selectedProgram === "postgrad" && isDemo) {
+      const todayKey = getZonedDateKey(new Date());
+      const demo = generateDemoPostgradRows(todayKey, addDaysToKey);
+      const data = aggregatePostgrad(demo.rows, demo.sources, days, { forecastDays, monthlyTarget });
+      return res.json({
+        meta: {
+          program: selectedProgram,
+          source: "demo",
+          sheetName: "Demo Postgrad CRM",
+          rowCount: demo.rows.length,
+        },
+        ...data,
+      });
+    }
+
     const cfg = DASHBOARD_CONFIGS[selectedProgram];
     if (!cfg?.sheetId) {
       return res.status(400).json({ error: `Missing sheet config for program: ${selectedProgram}` });
     }
-    const days = Math.max(7, Math.min(120, Number(req.query.days || 30)));
     const sheets = await getSheetsClient();
 
     const range = `${cfg.sheetName}!${cfg.sheetRange}`;
@@ -1029,7 +971,7 @@ app.get("/api/dashboard", async (req, res) => {
       const sourceBreakdown = sourceBySheet
         .filter((x) => foldText(x.name) !== foldText(cfg.sheetName))
         .filter((x) => x.leads > 0);
-      const data = aggregatePostgrad(rows, sourceBreakdown, days);
+      const data = aggregatePostgrad(rows, sourceBreakdown, days, { forecastDays, monthlyTarget });
       return res.json({
         meta: {
           program: selectedProgram,
